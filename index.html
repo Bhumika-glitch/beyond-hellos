@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beyond Hellos and Goodbyes (student prototype)</title>
+<style>
+:root{--bg:#fbf7f2;--card:#fff;--ink:#27231f;--soft:#6f665d;--main:#c2552d;--line:#eadfd3}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+main{max-width:480px;margin:auto;padding:16px 16px 90px}
+h1{font-size:1.5rem;margin:.4em 0}h2{font-size:1.2rem;margin:.6em 0}h3{margin:.2em 0;font-size:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.soft{color:var(--soft);font-size:.88rem}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font:inherit;margin:5px 0 10px;background:#fff}
+button{background:var(--main);color:#fff;border:0;border-radius:999px;padding:10px 16px;font:inherit;cursor:pointer;margin:4px 4px 0 0}
+button.alt{background:#f3e8de;color:var(--ink)}
+.chip{background:#f3e8de;color:var(--ink);padding:6px 12px}.chip.on{background:var(--main);color:#fff}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center}
+nav button{background:none;color:var(--soft);border-radius:0;padding:14px 12px;font-size:.85rem}
+nav button.on{color:var(--main);font-weight:700}
+.av{font-size:2rem}label.ck{display:flex;gap:8px;margin:8px 0}label.ck input{width:auto}
+.demo{background:#fff3cd;font-size:.8rem;text-align:center;padding:6px}
+a{color:var(--main)}
+</style>
+</head>
+<body>
+<div class="demo">Student prototype. Sample profiles are made up. Please do not enter real personal details.</div>
+<main id="app"></main>
+<nav id="nav" hidden></nav>
+<script>
+const INTERESTS=["Music","Books","Films","Sports","Art","Cooking","Gaming","Nature","Dance","Tech","Photography","Board games"];
+const GOALS=["Study partner","Lunch company","Hobby partner","Event buddy","New friends"];
+const AVATARS=["🦊","🐢","🦉","🐼","🐙","🦋","🌵","🌙"];
+const PROMPTS=["What song is on repeat for you?","Best cheap food spot nearby?","A hobby you would try if someone joined you","One thing nobody tells you about college","Your idea of a good free hour","Something small that made your week","A skill you could teach in 20 minutes","What would you tell a new student?"];
+const CARDS=["What is something you could talk about for ten minutes?","Which campus spot do you like most?","What did you enjoy doing as a child?","What are you hoping to try this term?","Tea, coffee or something else?"];
+const ACTIVITIES=["Library study hour","Chai at the canteen","Campus walk","Board games in the common area","Attend a campus event"];
+const SLOTS=["Tuesday 5 pm","Thursday 1 pm","Saturday 11 am"];
+// Made-up profiles. "yes" = they also accept, "reveal" = they also agree to share names.
+const PEOPLE=[
+{id:1,nick:"QuietComet",av:"🌙",name:"Sample Student A",int:["Books","Music","Art"],goal:["Study partner","New friends"],ans:"Rereading old favourites with music on.",yes:true,reveal:true},
+{id:2,nick:"ChaiPilot",av:"🦊",name:"Sample Student B",int:["Cooking","Films","Board games"],goal:["Lunch company","New friends"],ans:"Finding the best snack under 50 rupees.",yes:true,reveal:true},
+{id:3,nick:"MossyTurtle",av:"🐢",name:"Sample Student C",int:["Nature","Photography","Sports"],goal:["Hobby partner"],ans:"An evening walk taking photos.",yes:true,reveal:false},
+{id:4,nick:"PixelOwl",av:"🦉",name:"Sample Student D",int:["Gaming","Tech","Films"],goal:["Event buddy","Study partner"],ans:"Teaching someone a simple game.",yes:false,reveal:false},
+{id:5,nick:"StepStep",av:"🦋",name:"Sample Student E",int:["Dance","Music","Sports"],goal:["Hobby partner","Event buddy"],ans:"Learning a new dance with someone.",yes:true,reveal:true},
+{id:6,nick:"InkPanda",av:"🐼",name:"Sample Student F",int:["Art","Books","Cooking"],goal:["Lunch company","Hobby partner"],ans:"Sketching in the dining hall.",yes:true,reveal:true}];
+const BLOCKED_WORDS=/\b(idiot|stupid|hate you|loser|ugly|shut up|fuck\w*|shit|bitch)\b/i;
+const RISK_WORDS=/\b(suicid\w*|kill myself|end my life|want to die|self[- ]?harm|hurt myself)\b/i;
+const KEY="bhg-demo";
+const fresh=()=>({step:"login",tab:"matches",week:0,me:{int:[],goal:[],av:AVATARS[0]},links:{},hidden:[],wall:{},paused:false,reports:0});
+let S=fresh();
+try{S=Object.assign(fresh(),JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=t=>String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const go=(k,v)=>{S[k]=v;save();render();scrollTo(0,0)};
+const help=`<div class="card"><h3>Need support?</h3><p class="soft">This app is not a counselling or crisis service.</p>
+<p>Tele-MANAS: <a href="tel:14416">14416</a><br>Emergency: <a href="tel:112">112</a><br>On campus: ILS, Peer Support Volunteers, GCAV<br>Also: SCARF, YourDOST</p></div>`;
+function safe(text){
+ if(RISK_WORDS.test(text)){alert("It sounds like things may be heavy. You are not in trouble. Please reach out: Tele-MANAS 14416, emergency 112, or your campus support team. This was not posted.");go("tab","help");return false}
+ if(BLOCKED_WORDS.test(text)){alert("Please keep it respectful. Edit your words and try again.");return false}
+ return true}
+let otp="";
+function sendOtp(){if(!/^\S+@\S+\.\S+$/.test($("email").value))return alert("Enter an email in the form name@university.edu");
+ otp=String(Math.floor(1000+Math.random()*9000));$("otpbox").hidden=false;$("shown").textContent=otp}
+function verify(){if($("code").value!==otp)return alert("That code does not match");go("step","consent")}
+function agree(){if([...document.querySelectorAll(".agree")].some(c=>!c.checked))return alert("Please tick every box to continue");go("step","profile")}
+function keepForm(){S.me.nick=$("nick").value.trim();S.me.name=$("name").value.trim();S.me.ans=$("ans").value.trim()}
+function pick(k,v){keepForm();const a=S.me[k],i=a.indexOf(v);i<0?a.push(v):a.splice(i,1);save();render()}
+function avatar(a){keepForm();S.me.av=a;save();render()}
+function saveProfile(){keepForm();const m=S.me;
+ if(!m.nick||!m.name||!m.int.length||!m.goal.length)return alert("Add a nickname, name, one interest and one goal");
+ if(!safe(m.nick+" "+m.ans))return;S.step="app";go("tab","matches")}
+const score=p=>p.int.filter(i=>S.me.int.includes(i)).length*2+p.goal.filter(g=>S.me.goal.includes(g)).length;
+// Three suggestions per week, then fixed, so there is no endless browsing.
+function weekly(){if(!S.picks||S.picksWeek!==S.week){
+ S.picks=PEOPLE.filter(p=>!S.hidden.includes(p.id)&&!S.links[p.id]).sort((a,b)=>score(b)-score(a)).slice(0,3).map(p=>p.id);S.picksWeek=S.week;save()}
+ return S.picks.filter(id=>!S.hidden.includes(id)&&!S.links[id]).map(id=>PEOPLE.find(p=>p.id===id))}
+function connect(id){const p=PEOPLE.find(x=>x.id===id);S.links[id]={ok:p.yes,reveal:false};save();render();
+ alert(p.yes?"You both accepted. See Connections.":"Request sent. It opens only if they accept.")}
+function reveal(id){S.links[id].reveal=true;save();render()}
+function plan(id){S.links[id].plan=$("a"+id).value+", "+$("s"+id).value;save();render()}
+function remove(id,why){if(!confirm(why+" this person? They will no longer appear."))return;
+ delete S.links[id];S.hidden.push(id);if(why==="Report")S.reports++;save();render()}
+const tools=id=>`<div><button class="alt" onclick="remove(${id},'Unmatch')">Unmatch</button><button class="alt" onclick="remove(${id},'Block')">Block</button><button class="alt" onclick="remove(${id},'Report')">Report</button></div>`;
+const head=p=>`<div class="av">${p.av}</div><h3>${p.nick}</h3>`;
+function post(){const t=$("note").value.trim();if(!t||!safe(t))return;(S.wall[S.week]=S.wall[S.week]||[]).push({t,me:0});save();render()}
+function meToo(i){const n=S.wall[S.week][i];n.me=n.me?0:1;save();render()}
+function wipe(){if(confirm("Delete all your data from this device?")){try{localStorage.removeItem(KEY)}catch(e){}S=fresh();render()}}
+const chips=(k,list)=>list.map(v=>`<button class="chip ${S.me[k].includes(v)?"on":""}" onclick="pick('${k}','${v}')">${v}</button>`).join("");
+
+const screens={
+login:()=>`<h1>Beyond Hellos and Goodbyes</h1><p>Find your people on campus, at your own pace.</p>
+<div class="card"><label>University email (use a made-up one)<input id="email" placeholder="name@university.edu"></label>
+<button onclick="sendOtp()">Get code</button>
+<div id="otpbox" hidden><p class="soft">Demo code (a real app would email it): <b id="shown"></b></p><input id="code" inputmode="numeric" placeholder="4-digit code"><button onclick="verify()">Verify</button></div></div>`,
+consent:()=>`<h2>Consent and community guidelines</h2><div class="card">
+${["I am 18 or older.","I will be genuine: no fake or copied profiles.","I will respect all genders, sexualities and views, with no abuse or discrimination.","I will not share another person's identity without permission.","I understand this is not a counselling or crisis service.","I understand I can delete my data at any time."].map(t=>`<label class="ck"><input type="checkbox" class="agree">${t}</label>`).join("")}
+<button onclick="agree()">I agree</button></div>`,
+profile:()=>`<h2>Your profile</h2><div class="card">
+<label>Nickname (others see this)<input id="nick" maxlength="20" value="${esc(S.me.nick)}"></label>
+<label>First name (shown only if you both agree)<input id="name" maxlength="30" value="${esc(S.me.name)}"></label>
+<h3>Avatar</h3>${AVATARS.map(a=>`<button class="chip ${S.me.av===a?"on":""}" onclick="avatar('${a}')">${a}</button>`).join("")}
+<h3>Interests</h3>${chips("int",INTERESTS)}<h3>Friendship goals</h3>${chips("goal",GOALS)}
+<label><h3>${PROMPTS[S.week]}</h3><textarea id="ans" maxlength="150">${esc(S.me.ans)}</textarea></label>
+<button onclick="saveProfile()">Save</button></div>`,
+matches:()=>{if(S.paused)return `<h2>Paused</h2><p>Your profile is hidden. Turn it on again under Me.</p>`;
+ const l=weekly();return `<h2>This week's 3</h2><p class="soft">Chosen from shared interests and goals.</p>`+(l.map(p=>`<div class="card">${head(p)}<p>"${p.ans}"</p><p class="soft">${p.int.join(" · ")}<br>Looking for: ${p.goal.join(", ")}</p><button onclick="connect(${p.id})">Connect</button><button class="alt" onclick="remove(${p.id},'Block')">Block</button><button class="alt" onclick="remove(${p.id},'Report')">Report</button></div>`).join("")||`<p>That is all for this week.</p>`)},
+links:()=>{const ids=Object.keys(S.links).map(Number);return `<h2>Connections</h2>`+(ids.map(id=>{const p=PEOPLE.find(x=>x.id===id),l=S.links[id];
+ if(!l.ok)return `<div class="card">${head(p)}<p class="soft">Waiting for them to accept.</p>${tools(id)}</div>`;
+ const shown=l.reveal&&p.reveal;
+ return `<div class="card">${head(p)}<p>${shown?`Name: <b>${p.name}</b>`:l.reveal?"You chose to reveal. Names stay hidden until they do too.":"Names are hidden."}</p>
+ ${l.reveal?"":`<button onclick="reveal(${id})">Reveal my name</button>`}
+ ${shown?`<h3>Plan a meet-up</h3><select id="a${id}">${ACTIVITIES.map(a=>`<option>${a}</option>`).join("")}</select><select id="s${id}">${SLOTS.map(a=>`<option>${a}</option>`).join("")}</select><button onclick="plan(${id})">Suggest</button>${l.plan?`<p>Suggested: <b>${l.plan}</b>. Meet in a public campus space.</p>`:""}<p class="soft">Conversation card: ${CARDS[(id+S.week)%CARDS.length]}</p>`:""}
+ ${tools(id)}</div>`}).join("")||`<p>No connections yet.</p>`)},
+wall:()=>`<h2>Open Wall: week ${S.week+1}</h2><div class="card"><h3>${PROMPTS[S.week]}</h3><textarea id="note" maxlength="150" placeholder="Anonymous. No names or private details."></textarea><button onclick="post()">Post</button></div>
+${(S.wall[S.week]||[]).map((n,i)=>`<div class="card">${esc(n.t)}<br><button class="chip ${n.me?"on":""}" onclick="meToo(${i})">Me too ${n.me||""}</button></div>`).join("")}
+<div class="card"><h3>Open Table</h3><p>A voluntary small-group meet-up every Friday, 5 pm, in a public campus space.</p></div>`,
+help:()=>`<h2>Help and safety</h2>${help}<div class="card"><p>Block, Report and Unmatch are available. Meet only in public campus spaces. You can say no at any time.</p></div>`,
+me:()=>`<h2>${S.me.av} ${esc(S.me.nick)}</h2><div class="card"><p>${S.me.int.join(" · ")}<br>${S.me.goal.join(", ")}</p>
+<button onclick="go('step','profile')">Edit profile</button><button class="alt" onclick="go('paused',!S.paused)">${S.paused?"Unpause":"Pause"} profile</button><button class="alt" onclick="wipe()">Delete my data</button></div>
+<div class="card"><p class="soft">Demo control</p><button class="alt" onclick="go('week',(S.week+1)%8)">Skip to next week</button></div>`};
+
+function render(){const inApp=S.step==="app";
+ $("app").innerHTML=screens[inApp?S.tab:S.step]();
+ $("nav").hidden=!inApp;
+ $("nav").innerHTML=[["matches","Matches"],["links","Connections"],["wall","Wall"],["help","Help"],["me","Me"]].map(([k,t])=>`<button class="${S.tab===k?"on":""}" onclick="go('tab','${k}')">${t}</button>`).join("")}
+render();
+</script>
+</body>
+</html>
